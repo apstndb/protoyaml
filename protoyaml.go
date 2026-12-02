@@ -95,6 +95,8 @@ func Marshal(m proto.Message, opts ...Option) ([]byte, error) {
 		return nil, err
 	}
 
+	v = preserveStringWhitespace(v)
+
 	if !cfg.flowLeaf {
 		return yaml.MarshalWithOptions(v, cfg.yamlOpts...)
 	}
@@ -115,6 +117,35 @@ func Marshal(m proto.Message, opts ...Option) ([]byte, error) {
 		out += "\n"
 	}
 	return []byte(out), nil
+}
+
+// quotedString uses JSON's double-quoted scalar syntax, which is valid YAML
+// and preserves whitespace even when literal block style is requested.
+type quotedString string
+
+func (s quotedString) MarshalYAML() ([]byte, error) {
+	return json.Marshal(string(s))
+}
+
+// The ordered tree belongs to this call. Leave ordinary multiline strings to
+// the encoder, but quote tabs (lost when read as plain text), carriage returns
+// (subject to line normalization) and ambiguous trailing blank lines.
+func preserveStringWhitespace(v any) any {
+	switch value := v.(type) {
+	case string:
+		if strings.ContainsAny(value, "\t\r") || value == "\n" || strings.HasSuffix(value, "\n\n") {
+			return quotedString(value)
+		}
+	case yaml.MapSlice:
+		for i := range value {
+			value[i].Value = preserveStringWhitespace(value[i].Value)
+		}
+	case []any:
+		for i := range value {
+			value[i] = preserveStringWhitespace(value[i])
+		}
+	}
+	return v
 }
 
 // walkFlowLeaf applies the flow-leaf transform below the document root: the

@@ -690,6 +690,9 @@ func TestFlowLeafMappingRoundTrip(t *testing.T) {
 		{"plain bracket value", map[string]any{"query": "ARRAY[1, 2]"}},
 		{"plain brace value", map[string]any{"query": "STRUCT<a INT64>{1}"}},
 		{"plain comma key", map[string]any{"a,b": "example"}},
+		{"plain colon key", map[string]any{"a:b": "example"}},
+		{"colon value", map[string]any{"label": "a:b"}},
+		{"quoted colon key", map[string]any{"a: b": "example"}},
 		{"quoted map", map[string]any{"query": "note: " + query}},
 		{"auto-quoted flow delimiters", map[string]any{"query": "[1, 2]"}},
 	}
@@ -726,6 +729,9 @@ func TestFlowLeafMappingRoundTrip(t *testing.T) {
 				}
 				if tt.flow && !bytes.Contains(y, []byte("sibling: {count: 1}\n")) {
 					t.Errorf("expected unchanged flow-style sibling, got:\n%s", y)
+				}
+				if tt.flow && (fixture.name == "colon value" || fixture.name == "quoted colon key") && !bytes.HasPrefix(y, []byte("leaf: {")) {
+					t.Errorf("expected flow style for an unambiguous colon, got:\n%s", y)
 				}
 				if fixture.name == "scalar sequence" && !bytes.HasPrefix(y, []byte("leaf:\n- ")) {
 					t.Errorf("expected block sequence, got:\n%s", y)

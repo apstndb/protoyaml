@@ -33,8 +33,9 @@ func WithYAMLOptions(opts ...yaml.EncodeOption) Option {
 // WithFlowLeafCollections renders leaf mappings with flow-compatible keys
 // and scalar values in YAML flow style (for example {k: v, k2: v2}).
 // Mappings containing block scalars or plain strings with flow punctuation
-// (commas, brackets, or braces) stay in block style. The document root
-// mapping, non-leaf mappings, and sequences also stay in block style.
+// (commas, brackets, or braces), or plain keys containing a colon, stay in
+// block style. The root mapping, non-leaf mappings, and sequences also
+// stay in block style.
 func WithFlowLeafCollections() Option {
 	return func(c *config) {
 		c.flowLeaf = true
@@ -144,7 +145,8 @@ func (flowLeafVisitor) Visit(n ast.Node) ast.Visitor {
 		case *ast.MappingNode, *ast.SequenceNode, *ast.LiteralNode:
 			return flowLeafVisitor{}
 		}
-		if !flowCompatibleString(val.Key) || !flowCompatibleString(val.Value) {
+		const delimiters = "\r\n,[]{}"
+		if !flowCompatibleString(val.Key, delimiters+":") || !flowCompatibleString(val.Value, delimiters) {
 			return flowLeafVisitor{}
 		}
 	}
@@ -152,14 +154,14 @@ func (flowLeafVisitor) Visit(n ast.Node) ast.Visitor {
 	return flowLeafVisitor{}
 }
 
-func flowCompatibleString(n ast.Node) bool {
+func flowCompatibleString(n ast.Node, delimiters string) bool {
 	s, ok := n.(*ast.StringNode)
-	if !ok || !strings.ContainsAny(s.Value, "\r\n,[]{}") {
+	if !ok || !strings.ContainsAny(s.Value, delimiters) {
 		return true
 	}
 	// goccy can quote a StringNode while rendering it, even when its token
 	// is plain. A plain multiline node renders as a block scalar, and plain
-	// commas, brackets and braces can become delimiters in a flow mapping.
+	// flow punctuation can split an entry. A colon can also terminate a plain key.
 	rendered := s.String()
 	return strings.HasPrefix(rendered, `"`) || strings.HasPrefix(rendered, "'")
 }

@@ -925,3 +925,32 @@ func normalizeValue(v any) any {
 		return v
 	}
 }
+
+func TestMarshalPreservesStringWhitespace(t *testing.T) {
+	for _, text := range []string{"SELECT\t1", "SELECT 1\r\nFROM t", "SELECT 1\nFROM t\n\n", "\n", "a\rb", "a\\t\tb"} {
+		list, err := structpb.NewList([]any{text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		object, err := structpb.NewStruct(map[string]any{"stats": map[string]any{"query_text": text}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, input := range []proto.Message{wrapperspb.String(text), list, object} {
+			for _, opts := range [][]protoyaml.Option{
+				nil,
+				{protoyaml.WithFlowLeafCollections()},
+				{protoyaml.WithYAMLOptions(yaml.UseLiteralStyleIfMultiline(true))},
+			} {
+				out, err := protoyaml.Marshal(input, opts...)
+				if err != nil {
+					t.Fatal(err)
+				}
+				decoded := newLike(input)
+				if err := protoyaml.Unmarshal(out, decoded); err != nil || !proto.Equal(input, decoded) {
+					t.Errorf("%T with text %q: YAML %q decoded as %v, err = %v", input, text, out, decoded, err)
+				}
+			}
+		}
+	}
+}
